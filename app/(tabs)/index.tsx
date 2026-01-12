@@ -1,98 +1,252 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { View, FlatList, StyleSheet, RefreshControl } from 'react-native';
+import { Text, Card, Chip, ActivityIndicator, useTheme, Surface } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { api } from '@/services/api';
+import { Plan } from '@/types';
+import { StatusColors, StatusLabels } from '@/constants/theme';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+function formatDate(dateString: string): string {
+  const date = new Date(dateString);
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
 
-export default function HomeScreen() {
+function formatTime(timeString: string | null): string {
+  if (!timeString) return '';
+  const [hours, minutes] = timeString.split(':');
+  const date = new Date();
+  date.setHours(parseInt(hours, 10), parseInt(minutes, 10));
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function PlanCard({ plan }: { plan: Plan }) {
+  const theme = useTheme();
+  const statusStyle = StatusColors[plan.status] || StatusColors.pending;
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <Card
+      style={styles.card}
+      mode="elevated"
+      onPress={() => router.push(`/plan/${plan.id}`)}
+    >
+      <Card.Content style={styles.cardContent}>
+        <View style={styles.cardHeader}>
+          <View style={styles.dateTime}>
+            <Text variant="labelLarge" style={{ fontWeight: '600' }}>
+              {formatDate(plan.planned_date)}
+            </Text>
+            {plan.start_time && (
+              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                {formatTime(plan.start_time)}
+              </Text>
+            )}
+          </View>
+          <Chip
+            compact
+            style={{ backgroundColor: statusStyle.background }}
+            textStyle={{ color: statusStyle.text, fontSize: 12, fontWeight: '600' }}
+          >
+            {StatusLabels[plan.status]}
+          </Chip>
+        </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        <Text variant="titleMedium" style={styles.projectName}>
+          {plan.project.name}
+        </Text>
+
+        <View style={styles.locationRow}>
+          <MaterialCommunityIcons
+            name="map-marker"
+            size={16}
+            color={theme.colors.onSurfaceVariant}
+          />
+          <Text
+            variant="bodyMedium"
+            numberOfLines={1}
+            style={{ color: theme.colors.onSurfaceVariant, flex: 1 }}
+          >
+            {plan.location.name}
+            {plan.location.city && ` - ${plan.location.city}`}
+          </Text>
+        </View>
+
+        <View style={styles.cardFooter}>
+          <View style={styles.durationRow}>
+            <MaterialCommunityIcons
+              name="clock-outline"
+              size={14}
+              color={theme.colors.onSurfaceVariant}
+            />
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+              {plan.duration_minutes} min
+            </Text>
+          </View>
+          {plan.has_report && (
+            <View style={styles.reportBadge}>
+              <MaterialCommunityIcons name="check-circle" size={14} color="#059669" />
+              <Text variant="bodySmall" style={{ color: '#059669', fontWeight: '500' }}>
+                Report submitted
+              </Text>
+            </View>
+          )}
+        </View>
+      </Card.Content>
+    </Card>
+  );
+}
+
+export default function PlansScreen() {
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const theme = useTheme();
+
+  const fetchPlans = useCallback(async (showLoader = true) => {
+    if (showLoader) setIsLoading(true);
+    try {
+      const data = await api.getPlans();
+      setPlans(data);
+    } catch (error) {
+      console.error('Failed to fetch plans:', error);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchPlans();
+    }, [fetchPlans])
+  );
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    fetchPlans(false);
+  };
+
+  if (isLoading) {
+    return (
+      <View style={[styles.centered, { backgroundColor: theme.colors.background }]}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <Surface style={styles.header} elevation={0}>
+        <Text variant="headlineMedium" style={{ fontWeight: 'bold' }}>
+          My Plans
+        </Text>
+        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+          {plans.length} {plans.length === 1 ? 'plan' : 'plans'} assigned
+        </Text>
+      </Surface>
+
+      <FlatList
+        data={plans}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => <PlanCard plan={item} />}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.colors.primary}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <MaterialCommunityIcons
+              name="calendar-blank"
+              size={64}
+              color={theme.colors.onSurfaceVariant}
+            />
+            <Text variant="titleMedium" style={{ marginTop: 16 }}>
+              No plans assigned
+            </Text>
+            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+              Pull down to refresh
+            </Text>
+          </View>
+        }
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 16,
+    backgroundColor: 'transparent',
+  },
+  listContent: {
+    padding: 16,
+    paddingTop: 8,
+  },
+  card: {
+    marginBottom: 12,
+    borderRadius: 16,
+  },
+  cardContent: {
+    gap: 8,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  dateTime: {
+    gap: 2,
+  },
+  projectName: {
+    fontWeight: '600',
+  },
+  locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 4,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  durationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  reportBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingTop: 80,
+    gap: 8,
   },
 });

@@ -2,162 +2,218 @@
 
 ## Project Overview
 
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+This is **FSF (Field Service Field)** - an Expo/React Native mobile application for field workers to manage work plans, track time, and submit reports. Built with offline-first architecture, it supports time tracking with background notifications, photo capture, geolocation, and automatic syncing.
+
+**Stack**: Expo 54, React 19, React Native 0.81, TypeScript, SQLite, React Native Paper (Material Design 3)
 
 ## Documentation Resources
 
-When working on this project, **always consult the official Expo documentation** available at:
+When working on this project, **always consult the official Expo documentation**:
 
-- **https://docs.expo.dev/llms.txt** - Index of all available documentation files
-- **https://docs.expo.dev/llms-full.txt** - Complete Expo documentation including Expo Router, Expo Modules API, development process
-- **https://docs.expo.dev/llms-eas.txt** - Complete EAS (Expo Application Services) documentation
-- **https://docs.expo.dev/llms-sdk.txt** - Complete Expo SDK documentation
-- **https://reactnative.dev/docs/getting-started** - Complete React Native documentation
-
-These documentation files are specifically formatted for AI agents and should be your **primary reference** for:
-
-- Expo APIs and best practices
-- Expo Router navigation patterns
-- EAS Build, Submit, and Update workflows
-- Expo SDK modules and their usage
-- Development and deployment processes
-
-## Project Structure
-
-```
-/
-├── app/                   # Expo Router file-based routing
-│   ├── (tabs)/            # Tab-based navigation screens
-│   │   ├── index.tsx      # Home screen
-│   │   ├── explore.tsx    # Explore screen
-│   │   └── _layout.tsx    # Tabs layout
-│   ├── _layout.tsx        # Root layout with theme provider
-│   └── modal.tsx          # Modal screen example
-├── components/            # Reusable React components
-│   ├── ui/                # UI primitives (IconSymbol, Collapsible)
-│   └── ...                # Feature components (themed, haptic, parallax)
-├── constants/             # App-wide constants (theme, colors)
-├── hooks/                 # Custom React hooks (color scheme, theme)
-├── assets/                # Static assets (images, fonts)
-├── scripts/               # Utility scripts (reset-project)
-├── .eas/workflows/        # EAS Workflows (CI/CD automation)
-├── app.json               # Expo configuration
-├── eas.json               # EAS Build/Submit configuration
-└── package.json           # Dependencies and scripts
-```
+- **https://docs.expo.dev/llms-full.txt** - Complete Expo documentation including Expo Router
+- **https://docs.expo.dev/llms-eas.txt** - EAS Build/Submit/Update documentation
+- **https://docs.expo.dev/llms-sdk.txt** - Expo SDK API reference
+- **https://reactnative.dev/docs/getting-started** - React Native documentation
 
 ## Essential Commands
 
 ### Development
 
 ```bash
-npx expo start                  # Start dev server
-npx expo start --clear          # Clear cache and start dev server
-npx expo install <package>      # Install packages with compatible versions
-npx expo install --check        # Check which installed packages need to be updated
-npx expo install --fix          # Automatically update any invalid package versions
-npm run development-builds      # Create development builds (workflow)
-npm run reset-project           # Reset to blank template
+npm run start                       # Start Expo dev server
+npm run ios                         # Run on iOS simulator
+npm run android                     # Run on Android emulator
+npm run web                         # Run web version
+npm run lint                        # Run ESLint
+npx expo start --clear              # Clear cache and start
+npx expo install <package>          # Install with compatible version
+npx expo install --fix              # Auto-fix invalid package versions
+npx expo doctor                     # Check project health
 ```
 
-### Building & Testing
+### EAS Workflows (CI/CD)
 
 ```bash
-npx expo doctor      # Check project health and dependencies
-npx expo lint        # Run ESLint
-npm run draft        # Publish preview update and website (workflow)
+npm run draft                       # Publish preview update and website
+npm run development-builds          # Create dev builds for testing
+npm run deploy                      # Deploy to production (App Store & Play Store)
 ```
 
-### Production
+### Production Builds
 
 ```bash
-npx eas-cli@latest build --platform ios -s          # Use EAS to build for iOS platform and submit to App Store
-npx eas-cli@latest build --platform android -s      # Use EAS to build for Android platform and submit to Google Play Store
-npm run deploy                                      # Deploy to production (workflow)
+npx eas-cli@latest build --platform ios -s       # Build & submit iOS
+npx eas-cli@latest build --platform android -s   # Build & submit Android
+```
+
+## Architecture
+
+### Project Structure
+
+```
+app/                          # Expo Router file-based routing
+├── (tabs)/                   # Tab navigation group
+│   ├── index.tsx             # Plans list (home)
+│   ├── profile.tsx           # User profile
+│   └── _layout.tsx           # Tab bar configuration
+├── plan/[id]/                # Dynamic plan routes
+│   ├── index.tsx             # Plan details
+│   ├── work.tsx              # Active work session timer
+│   └── report.tsx            # Report submission modal
+├── login.tsx                 # Authentication screen
+├── modal.tsx                 # Modal example
+└── _layout.tsx               # Root layout (auth guard, theme)
+
+services/                     # Business logic layer
+├── api.ts                    # Axios HTTP client with auth interceptors
+├── work-session.ts           # SQLite-based session state machine
+├── sync.ts                   # Network-aware sync with retry logic
+└── background-timer.ts       # Notification-based timer service
+
+contexts/
+└── auth-context.tsx          # Global auth state (user, worker, tokens)
+
+types/
+└── index.ts                  # All TypeScript interfaces
+
+config/
+└── index.ts                  # Environment-specific API URLs
+
+constants/
+└── theme.ts                  # React Native Paper theme config
+```
+
+### Core Services
+
+**ApiService** (`services/api.ts`)
+- Axios-based HTTP client with Bearer token auth
+- Automatic token injection via interceptors
+- 401 handling with token refresh/logout
+- Endpoints: auth, plans, reports, time logs
+
+**WorkSessionService** (`services/work-session.ts`)
+- SQLite persistence for offline work sessions
+- Session lifecycle: start → pause/resume → end
+- Time logs with work/break tracking
+- Report draft management (notes, images, geolocation)
+
+**SyncService** (`services/sync.ts`)
+- Network state monitoring via NetInfo
+- Auto-sync when coming online
+- Exponential backoff retry (max 5 attempts, up to 30s delay)
+- Batch sync of unsynced time logs
+
+**BackgroundTimerService** (`services/background-timer.ts`)
+- Persistent notifications showing elapsed time
+- 1-second update interval
+- Graceful degradation in Expo Go (notifications unavailable)
+
+### Data Flow
+
+1. **Authentication**: Login → token stored in SecureStore → AuthContext updated
+2. **Plans**: Fetched via API → displayed in list → tap to view details
+3. **Work Session**: Start work → SQLite stores session → timer runs → pause/resume → end session
+4. **Report**: Add notes/photos/location → submit via API → sync time logs
+5. **Offline**: All work saved to SQLite → SyncService uploads when online
+
+### Key Types
+
+```typescript
+Plan {
+  id, planned_date, status: 'pending'|'confirmed'|'in_progress'|'completed'|'cancelled',
+  location: { name, address?, city? },
+  project: { name, description? },
+  worker?, has_report
+}
+
+WorkSession {
+  planId, projectName, locationName, startedAt,
+  isPaused, timeLogs: TimeLog[], reportDraft: ReportDraft
+}
+
+TimeLog {
+  id, plan_id, started_at, ended_at?, type: 'work'|'break', synced
+}
+
+ReportDraft { notes, imageUris[], geolocation? }
 ```
 
 ## Development Guidelines
 
-### Code Style & Standards
+### Code Patterns
 
-- **TypeScript First**: Use TypeScript for all new code with strict type checking
-- **Naming Conventions**: Use meaningful, descriptive names for variables, functions, and components
-- **Self-Documenting Code**: Write clear, readable code that explains itself; only add comments for complex business logic or design decisions
-- **React 19 Patterns**: Follow modern React patterns including:
-  - Function components with hooks
-  - Enable React Compiler
-  - Proper dependency arrays in useEffect
-  - Memoization when appropriate (useMemo, useCallback)
-  - Error boundaries for better error handling
+- **TypeScript strict mode** - All new code must be typed
+- **Function components with hooks** - No class components
+- **Expo Router** for navigation - Use `Link`, `router`, `useLocalSearchParams`
+- **React Native Paper** for UI - Material Design 3 components
+- **SQLite for offline** - `expo-sqlite` for persistent local storage
 
-### Navigation & Routing
+### State Management
 
-- Use **Expo Router** for all navigation
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`
-- Docs: https://docs.expo.dev/router/introduction/
+- **AuthContext** for global auth state
+- **useState/useEffect** for component-local state
+- **SQLite** for work session persistence (survives app restart)
+- **SecureStore** for sensitive tokens
 
-### Recommended Libraries
+### Adding New Screens
 
-- **Navigation**: `expo-router` for navigation
-- **Images**: `expo-image` for optimized image handling and caching
-- **Animations**: `react-native-reanimated` for performant animations on native thread
-- **Gestures**: `react-native-gesture-handler` for native gesture recognition
-- **Storage**: Use `expo-sqlite` for persistent storage, `expo-sqlite/kv-store` for simple key-value storage
+1. Create file in `app/` following Expo Router conventions
+2. Use dynamic routes with `[param]` syntax
+3. Add to tab navigation in `app/(tabs)/_layout.tsx` if needed
+4. Protect with auth check in `app/_layout.tsx`
 
-## Debugging & Development Tools
+### API Integration
 
-### DevTools Integration
+```typescript
+import { ApiService } from '@/services/api';
 
-- **React Native DevTools**: Use MCP `open_devtools` command to launch debugging tools
-- **Network Inspection**: Monitor API calls and network requests in DevTools
-- **Element Inspector**: Debug component hierarchy and styles
-- **Performance Profiler**: Identify performance bottlenecks
-- **Logging**: Use `console.log` for debugging (remove before production), `console.warn` for deprecation notices, `console.error` for actual errors, and implement error boundaries for production error handling
+// All requests automatically include auth token
+const plans = await ApiService.getPlans();
+const plan = await ApiService.getPlan(id);
+await ApiService.createReport(planId, reportData);
+```
 
-### Testing & Quality Assurance
+## Environment Configuration
 
-#### Automated Testing with MCP Tools
+Controlled via `APP_ENV` environment variable in `app.config.js`:
 
-Developers can configure the Expo MCP server with the following doc: https://docs.expo.dev/eas/ai/mcp/
-
-- **Component Testing**: Add `testID` props to components for automation
-- **Visual Testing**: Use MCP `automation_take_screenshot` to verify UI appearance
-- **Interaction Testing**: Use MCP `automation_tap_by_testid` to simulate user interactions
-- **View Verification**: Use MCP `automation_find_view_by_testid` to validate component rendering
-
-## EAS Workflows CI/CD
-
-This project is pre-configured with **EAS Workflows** for automating development and release processes. Workflows are defined in `.eas/workflows/` directory.
-
-When working with EAS Workflows, **always refer to**:
-
-- https://docs.expo.dev/eas/workflows/ for workflow examples
-- The `.eas/workflows/` directory for existing workflow configurations
-- You can check that a workflow YAML is valid using the workflows schema: https://exp.host/--/api/v2/workflows/schema
-
-### Build Profiles (eas.json)
-
-- **development**: Development builds with dev client
-- **development-simulator**: Development builds for iOS simulator
-- **preview**: Internal distribution preview builds
-- **production**: Production builds with auto-increment
+```javascript
+// config/index.ts
+const API_URLS = {
+  development: 'https://genumidemo.eu-1.sharedwithexpose.com/api/mobile',
+  staging: 'https://genumidemo.eu-1.sharedwithexpose.com/api/mobile',
+  production: 'https://genumidemo.eu-1.sharedwithexpose.com/api/mobile',
+};
+```
 
 ## Troubleshooting
 
-### Expo Go Errors & Development Builds
+### Expo Go Limitations
 
-If there are errors in **Expo Go** or the project is not running, create a **development build**. **Expo Go** is a sandbox environment with a limited set of native modules. To create development builds, run `eas build:dev`. Additionally, after installing new packages or adding config plugins, new development builds are often required.
+If features don't work in Expo Go, create a development build:
+```bash
+npm run development-builds
+```
 
-## AI Agent Instructions
+Expo Go lacks: background notifications, some native modules.
 
-When working on this project:
+### Common Issues
 
-1. **Always start by consulting the appropriate documentation**:
+- **401 errors**: Token expired, app auto-redirects to login
+- **Sync failures**: Check network, SyncService retries automatically
+- **SQLite errors**: Run `npx expo install --fix` for version compatibility
 
-   - For general Expo questions: https://docs.expo.dev/llms-full.txt
-   - For EAS/deployment questions: https://docs.expo.dev/llms-eas.txt
-   - For SDK/API questions: https://docs.expo.dev/llms-sdk.txt
+## EAS Build Profiles
 
-2. **Understand before implementing**: Read the relevant docs section before writing code
+Defined in `eas.json`:
+- **development**: Dev client with debugging
+- **development-simulator**: iOS simulator builds
+- **preview**: Internal distribution testing
+- **production**: App Store/Play Store releases
 
-3. **Follow existing patterns**: Look at existing components and screens for patterns to follow
+## Debugging
+
+- **DevTools**: Use Expo MCP `open_devtools` command
+- **Network**: Monitor API calls in DevTools Network tab
+- **SQLite**: Check local database state via console logs
+- **Notifications**: Test on physical device (not Expo Go)
